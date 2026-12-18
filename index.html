@@ -8,7 +8,8 @@
 <script>
 const data=JSON.parse(document.querySelector('#dataset').textContent);
 const tabs=Object.fromEntries(data.map(t=>[t.name,t]));
-const names=['Visão Geral','Alimentação escolar','Banco de Alimentos','Demais áreas'];
+const names=['Visão Geral','Alimentação escolar','Banco de Alimentos','Contratos','Demais áreas'];
+let contractArea='Todas as áreas', kind='Todos os objetos';
 let active=names[0], area='Patrulha Agrícola', section='', query='';
 const nav=document.querySelector('#nav'), filters=document.querySelector('#filters'), view=document.querySelector('#view');
 const money=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
@@ -40,16 +41,48 @@ function detail(tab){
  }
  }draw();
 }
+const contractRows=Object.keys(contracts).flatMap(name=>tabs[name].sections
+ .find(s=>s.title.startsWith('Contratos da ação')).data.map(([id,vendor,object,value,process,line])=>
+ [id,name,vendor,object,object.toUpperCase().startsWith('ALUGUEL')?'Locações':'Serviços e demais objetos',value,process,line]));
+function contractPage(){
+ el('h2','Contratos de serviços e locações',view);
+ el('p','Posição de 27/11/2026. Valores contratuais em 12 meses. Um contrato pode ter registros em mais de uma área.',view,'source');
+ select('Área',['Todas as áreas',...Object.keys(contracts)],contractArea,v=>{contractArea=v;render()});
+ select('Objeto',['Todos os objetos','Serviços e demais objetos','Locações'],kind,v=>{kind=v;render()});
+ const l=el('label','Pesquisar ',filters), field=el('input',undefined,l);
+ field.type='search';field.value=query;
+ const results=el('div',undefined,view);
+ function draw(){
+  results.replaceChildren();
+  const key=query.trim().toLocaleLowerCase('pt-BR');
+  const filtered=contractRows.filter(r=>(contractArea==='Todas as áreas'||r[1]===contractArea)
+    &&(kind==='Todos os objetos'||r[4]===kind)
+    &&r.some(v=>String(v??'').toLocaleLowerCase('pt-BR').includes(key)));
+  cards([[money.format(sum(filtered,5)),'Valor de 12 meses • seleção atual'],
+   [number.format(new Set(filtered.map(r=>r[0])).size),'Contratos distintos • seleção atual'],
+   [number.format(filtered.length),'Registros por área • seleção atual']]);
+  results.append(view.lastChild);
+  table({title:'Detalhamento dos contratos',headers:['Contrato','Área','Fornecedor','Objeto','Grupo','Valor em 12 meses','Processo','Linha na fonte'],formats:{5:'money'}},
+    [...filtered].sort((a,b)=>b[5]-a[5]));
+  results.append(view.lastChild);
+ }
+ field.oninput=()=>{query=field.value;draw()};
+ draw();
+}
+
 function render(){
  nav.replaceChildren();filters.replaceChildren();view.replaceChildren();
  for(const name of names){const b=el('button',name,nav);b.setAttribute('aria-current',String(name===active));b.onclick=()=>go(name)}
  if(active===names[0]){
   el('h2','Visão geral',view);
   cards([[money.format(81470000),'Previsão de gastos da SMAA • exercício 2026'],[money.format(Object.values(contracts).reduce((a,b)=>a+b,0)),'Valor dos contratos • 12 meses'],['23.638.800','Refeições principais • base anual de 200 dias letivos'],['659.137,86 kg','FLV distribuídos • janeiro a novembro']]);
+  const link=el('button','Consultar contratos de serviços e locações',view);
+  link.onclick=()=>{contractArea='Todas as áreas';kind='Todos os objetos';go('Contratos')};
   chart('Valor contratual por área • 12 meses',Object.entries(contracts).sort((a,b)=>b[1]-a[1]),'money');
   const s=el('section',undefined,view);el('h3','Consultar uma área',s);const group=el('div',undefined,s,'nav');for(const a of Object.keys(contracts)){const b=el('button',a,group);b.onclick=()=>{area=a;go(names.includes(a)?a:'Demais áreas')};b.style.margin='3px'}
   return;
  }
+ if(active==='Contratos'){contractPage();return;}
  if(active==='Demais áreas'){
   const choices=Object.keys(tabs).filter(a=>!['Painel',...names].includes(a));
   if(!choices.includes(area))area=choices[0];
